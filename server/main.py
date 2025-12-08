@@ -13,6 +13,7 @@ import os
 from openai import OpenAI
 from rag import RepoSummaryGenerator, Embedder, OpenAILLMClient
 from qdrant_client.http import models
+from core.utils import count_tokens
 
 app = FastAPI(title="RepoMapper API")
 manager = RepositoryManager()
@@ -160,13 +161,17 @@ async def index_repository(request: RepoRequest):
             block['em_content'] = em
             block['repo_id'] = request.repo_id # Ensure repo_id is set
             
+        # Calculate token count for the repo map context (approximate)
+        token_count = count_tokens(content)
+
         # Index Data
         indexer.index_repository_data(
             repo_id=request.repo_id,
             commit_sha=current_sha,
             summary=summary,
             em_summary=em_summary,
-            blocks=blocks
+            blocks=blocks,
+            token_count=token_count
         )
         
         return {"status": "indexed", "commit_sha": current_sha, "repo_id": request.repo_id}
