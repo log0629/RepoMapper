@@ -21,6 +21,7 @@ dependencies = [
     "openai",
     "sentence-transformers",
     "qdrant-client>=1.7.0",
+    "requests>=2.0.0",
 ]
 
 [project.scripts]
