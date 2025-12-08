@@ -70,13 +70,21 @@ def run_job():
         print(f"Job failed: {e}")
 
 if __name__ == "__main__":
-    # Schedule to run every day at 00:00
-    schedule.every().day.at("00:00").do(run_job)
-    
-    print("Scheduler started. Waiting for jobs...")
-    # Run once immediately for demonstration/testing if needed, or just loop
-    # run_job() # Uncomment to run immediately on start
-    
-    while True:
-        schedule.run_pending()
-        time.sleep(60)
+    import argparse
+    parser = argparse.ArgumentParser(description="RepoMapper Daily Scheduler")
+    parser.add_argument("--once", action="store_true", help="Run the job once and exit (for K8s CronJob)")
+    args = parser.parse_args()
+
+    if args.once:
+        print("Running job once...")
+        run_job()
+        print("Job completed.")
+    else:
+        # Schedule to run every day at 00:00
+        schedule.every().day.at("00:00").do(run_job)
+        
+        print("Scheduler started. Waiting for jobs...")
+        
+        while True:
+            schedule.run_pending()
+            time.sleep(60)
