@@ -3,16 +3,18 @@ import subprocess
 import os
 import schedule
 import time
-
-SERVER_URL = os.getenv("SERVER_URL", "http://localhost:8000")
-DATA_DIR = os.getenv("DATA_DIR", "data/repos")
-
 import json
+import argparse
+import functools
 
-def update_url_list():
+# Default values if not provided via CLI or Env
+DEFAULT_SERVER_URL = "http://localhost:8000"
+DEFAULT_DATA_DIR = "data/repos"
+DEFAULT_URL_LIST_FILE = "repos.json"
+
+def update_url_list(server_url, url_list_file):
     """Crawl GitHub ranking and update the URL list file (JSON)."""
-    print("Updating URL list...")
-    url_list_file = os.getenv("URL_LIST_FILE", "repos.json")
+    print(f"Updating URL list... (Server: {server_url}, File: {url_list_file})")
     
     # 1. Read existing repos
     existing_repos = {} # url -> dict
@@ -31,7 +33,7 @@ def update_url_list():
     # 2. Crawl new URLs
     try:
         print("Crawling GitHub ranking...")
-        crawl_response = requests.post(f"{SERVER_URL}/crawl/github-ranking")
+        crawl_response = requests.post(f"{server_url}/crawl/github-ranking")
         crawl_response.raise_for_status()
         repos = crawl_response.json().get("data", [])
         print(f"Found {len(repos)} repositories from crawler.")
@@ -59,10 +61,9 @@ def update_url_list():
     except Exception as e:
         print(f"Failed to write to {url_list_file}: {e}")
 
-def process_repositories():
+def process_repositories(server_url, data_dir, url_list_file):
     """Read URL list (JSON) and process (clone/index) repositories."""
-    print("Processing repositories...")
-    url_list_file = os.getenv("URL_LIST_FILE", "repos.json")
+    print(f"Processing repositories... (Data Dir: {data_dir}, File: {url_list_file})")
     
     if not os.path.exists(url_list_file):
         print(f"URL list file {url_list_file} not found. Skipping processing.")
@@ -90,7 +91,7 @@ def process_repositories():
         org_name = parts[-2]
         repo_name = parts[-1]
         folder_name = f"{org_name}_{repo_name}"
-        repo_path = os.path.abspath(os.path.join(DATA_DIR, folder_name))
+        repo_path = os.path.abspath(os.path.join(data_dir, folder_name))
         
         # 2. Clone
         if not os.path.exists(repo_path):
@@ -113,7 +114,7 @@ def process_repositories():
         print(f"Indexing {folder_name}...")
         try:
             index_response = requests.post(
-                f"{SERVER_URL}/index",
+                f"{server_url}/index",
                 json={
                     "root_path": repo_path
                 }
@@ -123,27 +124,39 @@ def process_repositories():
         except Exception as e:
             print(f"Failed to index {folder_name}: {e}")
 
-def run_job():
+def run_job(server_url, data_dir, url_list_file):
     print("Starting daily job...")
     try:
-        update_url_list()
-        process_repositories()
+        update_url_list(server_url, url_list_file)
+        process_repositories(server_url, data_dir, url_list_file)
     except Exception as e:
         print(f"Job failed: {e}")
 
 if __name__ == "__main__":
-    import argparse
     parser = argparse.ArgumentParser(description="RepoMapper Daily Scheduler")
     parser.add_argument("--once", action="store_true", help="Run the job once and exit (for K8s CronJob)")
+    
+    # Config arguments
+    parser.add_argument("--server-url", default=os.getenv("SERVER_URL", DEFAULT_SERVER_URL), help="API Server URL")
+    parser.add_argument("--data-dir", default=os.getenv("DATA_DIR", DEFAULT_DATA_DIR), help="Directory to store cloned repositories")
+    parser.add_argument("--url-list-file", default=os.getenv("URL_LIST_FILE", DEFAULT_URL_LIST_FILE), help="Path to the JSON file containing repository URLs")
+    
     args = parser.parse_args()
+
+    print(f"Scheduler Config:")
+    print(f"  Server URL: {args.server_url}")
+    print(f"  Data Dir: {args.data_dir}")
+    print(f"  URL List File: {args.url_list_file}")
 
     if args.once:
         print("Running job once...")
-        run_job()
+        run_job(args.server_url, args.data_dir, args.url_list_file)
         print("Job completed.")
     else:
         # Schedule to run every day at 00:00
-        schedule.every().day.at("00:00").do(run_job)
+        # Use functools.partial to pass arguments to the job function
+        job_func = functools.partial(run_job, server_url=args.server_url, data_dir=args.data_dir, url_list_file=args.url_list_file)
+        schedule.every().day.at("00:00").do(job_func)
         
         print("Scheduler started. Waiting for jobs...")
         
