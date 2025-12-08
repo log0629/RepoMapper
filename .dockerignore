@@ -10,3 +10,4 @@ data/repos
 artifacts
 .gemini
 repomapper.egg-info
+repos.json
