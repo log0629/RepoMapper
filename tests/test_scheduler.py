@@ -80,6 +80,16 @@ class TestSchedulerJSON(unittest.TestCase):
         expected_repo1_path = os.path.abspath(os.path.join("data", "org1_repo1"))
         mock_subprocess.assert_called_with(["git", "clone", "https://github.com/org1/repo1", expected_repo1_path], check=True)
         
+        # Verify API Index Payload
+        mock_post.assert_any_call(
+            "http://test/index",
+            json={
+                "root_path": expected_repo1_path,
+                "repo_id": "org1_repo1",
+                "token_limit": 1024
+            }
+        )
+        
         # Reset mocks for next sub-test
         mock_subprocess.reset_mock()
         mock_post.reset_mock()
@@ -89,7 +99,8 @@ class TestSchedulerJSON(unittest.TestCase):
         # side_effect needs: File check(True), Repo1(T), Repo2(T)
         mock_exists.side_effect = [True, True, True] 
         
-        process_repositories("http://test", "data", "repos.json", max_repos=2)
+        # Test custom token limit
+        process_repositories("http://test", "data", "repos.json", max_repos=2, token_limit=2048)
         
         # Verify 2 updates
         self.assertEqual(mock_subprocess.call_count, 2)
@@ -102,8 +113,17 @@ class TestSchedulerJSON(unittest.TestCase):
         
         # Verify NO call for repo3
         path3 = os.path.abspath(os.path.join("data", "org3_repo3"))
-        # We can't easily assert NOT called with specific args unless we scan all calls.
-        # But call_count=2 ensures it.
+        
+        # Verify Token Limit passed to API
+        mock_post.assert_any_call(
+            "http://test/index",
+            json={
+                "root_path": path1,
+                "repo_id": "org1_repo1",
+                "token_limit": 2048
+            }
+        )
+
         
 
 
