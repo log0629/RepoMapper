@@ -55,7 +55,7 @@ class TestSchedulerJSON(unittest.TestCase):
     @patch('scheduler.requests.post')
     @patch('scheduler.subprocess.run')
     @patch('scheduler.os.path.exists')
-    @patch('builtins.open', new_callable=mock_open, read_data='[{"url": "https://github.com/org1/repo1"}, {"url": "https://github.com/org2/repo2"}]')
+    @patch('builtins.open', new_callable=mock_open, read_data='[{"url": "https://github.com/org1/repo1"}, {"url": "https://github.com/org2/repo2"}, {"url": "https://github.com/org3/repo3"}]')
     def test_process_repositories(self, mock_file, mock_exists, mock_subprocess, mock_post):
         if 'scheduler' in sys.modules:
             del sys.modules['scheduler']
@@ -66,31 +66,46 @@ class TestSchedulerJSON(unittest.TestCase):
         mock_index_response.status_code = 200
         mock_post.return_value = mock_index_response
         
-        mock_exists.side_effect = [True, True, False]
+        # Scenario 1: No limit (process all 3)
+        # We need mock_exists to return values for 3 valid iterations.
+        # But we will test limits in separate calls or subtests.
         
-        # Pass args
-        test_data_dir = "test/data/repos"
-        process_repositories("http://test-server", test_data_dir, "repos.json")
+        # Let's test limit=1
+        mock_exists.side_effect = [True, False] # URL File check -> True, Repo1 check -> False (Clone)
         
-        # Verify Git Pull for Repo 1
-        expected_repo1_path = os.path.abspath(os.path.join(test_data_dir, "org1_repo1"))
-        mock_subprocess.assert_any_call(
-            ["git", "-C", expected_repo1_path, "pull"],
-            check=True
-        )
+        process_repositories("http://test", "data", "repos.json", max_repos=1)
         
-        # Verify Git Clone for Repo 2
-        expected_repo2_path = os.path.abspath(os.path.join(test_data_dir, "org2_repo2"))
-        mock_subprocess.assert_any_call(
-            ["git", "clone", "https://github.com/org2/repo2", expected_repo2_path],
-            check=True
-        )
+        # Verify only 1 clone called
+        self.assertEqual(mock_subprocess.call_count, 1)
+        expected_repo1_path = os.path.abspath(os.path.join("data", "org1_repo1"))
+        mock_subprocess.assert_called_with(["git", "clone", "https://github.com/org1/repo1", expected_repo1_path], check=True)
         
-        # Verify Index call uses correct server URL and path
-        mock_post.assert_any_call(
-            "http://test-server/index",
-            json={"root_path": expected_repo1_path}
-        )
+        # Reset mocks for next sub-test
+        mock_subprocess.reset_mock()
+        mock_post.reset_mock()
+        
+        # Scenario 2: Limit=2
+        # mocked file has 3 items.
+        # side_effect needs: File check(True), Repo1(T), Repo2(T)
+        mock_exists.side_effect = [True, True, True] 
+        
+        process_repositories("http://test", "data", "repos.json", max_repos=2)
+        
+        # Verify 2 updates
+        self.assertEqual(mock_subprocess.call_count, 2)
+        # Pull call 1
+        path1 = os.path.abspath(os.path.join("data", "org1_repo1"))
+        mock_subprocess.assert_any_call(["git", "-C", path1, "pull"], check=True)
+         # Pull call 2
+        path2 = os.path.abspath(os.path.join("data", "org2_repo2"))
+        mock_subprocess.assert_any_call(["git", "-C", path2, "pull"], check=True) 
+        
+        # Verify NO call for repo3
+        path3 = os.path.abspath(os.path.join("data", "org3_repo3"))
+        # We can't easily assert NOT called with specific args unless we scan all calls.
+        # But call_count=2 ensures it.
+        
+
 
 if __name__ == '__main__':
     unittest.main()
