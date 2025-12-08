@@ -100,7 +100,8 @@ class RepoIndexer:
         commit_sha: str, 
         summary: str, 
         em_summary: List[float], 
-        blocks: List[Dict[str, Any]]
+        blocks: List[Dict[str, Any]],
+        token_count: int = 0
     ):
         """Index repository data (summary and blocks) into Qdrant using Smart Diffing."""
         
@@ -116,6 +117,7 @@ class RepoIndexer:
                         "repo_id": repo_id,
                         "summary": summary,
                         "commit_sha": commit_sha,
+                        "token_count": token_count,
                     }
                 )
             ]
