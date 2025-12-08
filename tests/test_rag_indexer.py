@@ -79,7 +79,8 @@ class TestRagIndexer(unittest.TestCase):
             commit_sha=commit_sha,
             summary=summary,
             em_summary=em_summary,
-            blocks=blocks
+            blocks=blocks,
+            token_count=123
         )
         
         # Verify upserts
@@ -94,6 +95,8 @@ class TestRagIndexer(unittest.TestCase):
         found_repo_call = False
         for call in models.PointStruct.call_args_list:
             if 'payload' in call.kwargs and call.kwargs['payload'].get('commit_sha') == commit_sha:
+                # Also check token_count
+                self.assertEqual(call.kwargs['payload'].get('token_count'), 123)
                 found_repo_call = True
                 break
         
