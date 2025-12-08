@@ -61,9 +61,9 @@ def update_url_list(server_url, url_list_file):
     except Exception as e:
         print(f"Failed to write to {url_list_file}: {e}")
 
-def process_repositories(server_url, data_dir, url_list_file, max_repos=None):
+def process_repositories(server_url, data_dir, url_list_file, max_repos=None, token_limit=1024):
     """Read URL list (JSON) and process (clone/index) repositories."""
-    print(f"Processing repositories... (Data Dir: {data_dir}, File: {url_list_file}, Max: {max_repos})")
+    print(f"Processing repositories... (Data Dir: {data_dir}, File: {url_list_file}, Max: {max_repos}, Token Limit: {token_limit})")
     
     if not os.path.exists(url_list_file):
         print(f"URL list file {url_list_file} not found. Skipping processing.")
@@ -121,7 +121,9 @@ def process_repositories(server_url, data_dir, url_list_file, max_repos=None):
             index_response = requests.post(
                 f"{server_url}/index",
                 json={
-                    "root_path": repo_path
+                    "root_path": repo_path,
+                    "repo_id": folder_name,
+                    "token_limit": token_limit
                 }
             )
             index_response.raise_for_status()
@@ -129,11 +131,11 @@ def process_repositories(server_url, data_dir, url_list_file, max_repos=None):
         except Exception as e:
             print(f"Failed to index {folder_name}: {e}")
 
-def run_job(server_url, data_dir, url_list_file, max_repos=None):
+def run_job(server_url, data_dir, url_list_file, max_repos=None, token_limit=1024):
     print("Starting daily job...")
     try:
         update_url_list(server_url, url_list_file)
-        process_repositories(server_url, data_dir, url_list_file, max_repos)
+        process_repositories(server_url, data_dir, url_list_file, max_repos, token_limit)
     except Exception as e:
         print(f"Job failed: {e}")
 
@@ -146,6 +148,7 @@ if __name__ == "__main__":
     parser.add_argument("--data-dir", default=os.getenv("DATA_DIR", DEFAULT_DATA_DIR), help="Directory to store cloned repositories")
     parser.add_argument("--url-list-file", default=os.getenv("URL_LIST_FILE", DEFAULT_URL_LIST_FILE), help="Path to the JSON file containing repository URLs")
     parser.add_argument("--max-repos", type=int, default=None, help="Maximum number of repositories to process (for testing)")
+    parser.add_argument("--token-limit", type=int, default=1024, help="Token limit for repository mapping")
 
     args = parser.parse_args()
 
@@ -155,15 +158,16 @@ if __name__ == "__main__":
     print(f"  URL List File: {args.url_list_file}")
     if args.max_repos:
         print(f"  Max Repos: {args.max_repos}")
+    print(f"  Token Limit: {args.token_limit}")
 
     if args.once:
         print("Running job once...")
-        run_job(args.server_url, args.data_dir, args.url_list_file, args.max_repos)
+        run_job(args.server_url, args.data_dir, args.url_list_file, args.max_repos, args.token_limit)
         print("Job completed.")
     else:
         # Schedule to run every day at 00:00
         # For daemon mode, we might not want max_repos to persist forever, but if provided args, it should apply.
-        job_func = functools.partial(run_job, server_url=args.server_url, data_dir=args.data_dir, url_list_file=args.url_list_file, max_repos=args.max_repos)
+        job_func = functools.partial(run_job, server_url=args.server_url, data_dir=args.data_dir, url_list_file=args.url_list_file, max_repos=args.max_repos, token_limit=args.token_limit)
         schedule.every().day.at("00:00").do(job_func)
         
         print("Scheduler started. Waiting for jobs...")
