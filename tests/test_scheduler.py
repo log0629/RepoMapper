@@ -112,5 +112,66 @@ class TestScheduler(unittest.TestCase):
             }
         )
 
+    @patch('scheduler.requests.post')
+    @patch('scheduler.subprocess.run')
+    @patch('scheduler.os.path.exists')
+    @patch('scheduler.os.makedirs')
+    def test_run_job_with_env_vars(self, mock_makedirs, mock_exists, mock_subprocess, mock_post):
+        # Set custom env vars
+        custom_env = {
+            "SERVER_URL": "http://custom-server:9000",
+            "DATA_DIR": "/custom/data/path"
+        }
+        
+        with patch.dict(os.environ, custom_env):
+             # Ensure scheduler is re-imported to pick up env vars
+            if 'scheduler' in sys.modules:
+                del sys.modules['scheduler']
+            
+            import scheduler
+            from scheduler import run_job
+            
+            # Setup mocks (Same as before but with custom paths)
+            mock_crawl_response = MagicMock()
+            mock_crawl_response.status_code = 200
+            mock_crawl_response.json.return_value = {
+                "data": [
+                    {
+                        "project_name": "repo1",
+                        "project_url": "https://github.com/org1/repo1",
+                        "language": "Python"
+                    }
+                ]
+            }
+            
+            mock_index_response = MagicMock()
+            mock_index_response.status_code = 200
+            
+            mock_post.side_effect = [mock_crawl_response, mock_index_response]
+            
+            # File system
+            mock_exists.return_value = False # Force clone
+            
+            # Run the job
+            run_job()
+            
+            # Verify Crawl using custom URL
+            mock_post.assert_any_call("http://custom-server:9000/crawl/github-ranking")
+            
+            # Verify Clone path using custom DATA_DIR
+            expected_repo_path = os.path.abspath("/custom/data/path/org1_repo1")
+            mock_subprocess.assert_any_call(
+                ["git", "clone", "https://github.com/org1/repo1", expected_repo_path],
+                check=True
+            )
+            
+            # Verify Index calls using custom URL
+            mock_post.assert_any_call(
+                "http://custom-server:9000/index",
+                json={
+                    "root_path": expected_repo_path
+                }
+            )
+
 if __name__ == '__main__':
     unittest.main()

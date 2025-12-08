@@ -4,8 +4,8 @@ import os
 import schedule
 import time
 
-SERVER_URL = "http://localhost:8000"
-DATA_DIR = "data/repos"
+SERVER_URL = os.getenv("SERVER_URL", "http://localhost:8000")
+DATA_DIR = os.getenv("DATA_DIR", "data/repos")
 
 def run_job():
     print("Starting daily job...")
