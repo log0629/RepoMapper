@@ -265,7 +265,10 @@ class RepoMap:
                         # Traverse up to find the definition node
                         curr = node
                         while curr:
-                            if curr.type in ("function_definition", "class_definition", "method_definition"):
+                            # Check for common definition/declaration/item patterns across languages
+                            # "specifier" for C++ class/struct, "class" for Ruby class, "module" for Ruby module
+                            if (any(k in curr.type for k in ("definition", "declaration", "item", "method", "specifier", "module")) 
+                                or curr.type == "class"):
                                 content = curr.text.decode('utf-8') if curr.text else ""
                                 line_num = curr.start_point[0] + 1
                                 end_line = curr.end_point[0] + 1
